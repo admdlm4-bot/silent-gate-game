@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>بوابة الصمت — Silent Gate</title>
+  <style>
+    :root {
+      --bg:#060709; --panel:#0d1016; --text:#eef0f4; --muted:#9aa2b1;
+      --danger:#e53935; --ice:#4fc3f7; --gold:#fbbc04; --ok:#43a047; --warn:#fb8c00;
+    }
+    * { box-sizing:border-box; font-family:system-ui,-apple-system,sans-serif; }
+    body {
+      margin:0; background:var(--bg); color:var(--text);
+      min-height:100vh; display:flex; align-items:center; justify-content:center; padding:14px;
+    }
+    .box {
+      width:100%; max-width:740px; background:var(--panel);
+      border:1px solid #1f2430; border-radius:16px; padding:18px;
+      box-shadow:0 14px 44px rgba(0,0,0,0.75);
+    }
+    .shake { animation:shake .26s infinite; border-color:var(--danger); }
+    .cold  { border-color:var(--ice); box-shadow:0 0 28px rgba(79,195,247,0.22); }
+    @keyframes shake {
+      0%,100%{transform:translate(0,0)} 25%{transform:translate(-6px,3px)}
+      50%{transform:translate(6px,-3px)} 75%{transform:translate(-4px,-4px)}
+    }
+    .hud {
+      display:flex; flex-wrap:wrap; gap:10px; justify-content:space-between;
+      font-size:13px; color:var(--muted); margin-bottom:12px;
+      background:#080a0e; padding:10px 12px; border-radius:10px; border:1px solid #181c26;
+    }
+    .hud b { color:var(--text); }
+    .screen {
+      min-height:195px; background:#020305; border:1px solid #181c26;
+      border-radius:12px; padding:16px; display:flex; flex-direction:column;
+      justify-content:center; gap:10px; line-height:1.65;
+    }
+    .alert { color:#ff5252; font-weight:700; font-size:16px; }
+    .warn  { color:#ffa726; font-weight:700; }
+    .ice   { color:var(--ice); font-weight:700; }
+    .gold  { color:var(--gold); font-weight:700; font-size:16px; }
+    .ok    { color:#66bb6a; font-weight:700; }
+    .combat-box {
+      display:none; margin-top:10px; padding:12px; border-radius:10px;
+      background:#180b0d; border:1px solid #e53935;
+    }
+    .meter-wrap { margin-top:10px; font-size:12px; color:var(--muted); }
+    .meter { height:10px; background:#171b24; border-radius:99px; overflow:hidden; margin-top:4px; }
+    .meter > div { height:100%; width:0%; background:linear-gradient(90deg,#43a047,#fbbc04,#e53935); transition:width .06s; }
+    .btns { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:9px; margin-top:12px; }
+    button {
+      background:#161a24; color:var(--text); border:1px solid #2b3243;
+      border-radius:10px; padding:12px 10px; cursor:pointer; font-size:13.5px;
+    }
+    button:hover { background:#212736; border-color:#495572; }
+    .btn-hide { border-color:#5c6bc0; background:#171b2e; }
+    .btn-lake { border-color:#29b6f6; background:#101e29; }
+    .btn-mic  { border-color:#e53935; background:#231316; }
+    .btn-med  { border-color:#43a047; background:#102216; }
+    .manual {
+      margin-top:14px; font-size:12.5px; color:var(--muted); line-height:1.7;
+      border-top:1px solid #1f2430; padding-top:12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="box" id="box">
+    <div class="hud">
+      <div>اليوم: <b id="day">1</b>/6</div>
+      <div>الوقت: <b id="phase">نهار</b> (<span id="timer">25</span>s)</div>
+      <div>الصحة: <b id="hp">100</b></div>
+      <div>المكان: <b id="zone">الغابة</b></div>
+      <div>خشب <b id="wood">1</b> | حجر <b id="stone">1</b> | حبل <b id="rope">1</b></div>
+      <div>أسلحة: <b id="weapons">لا يوجد</b> | ثلاجة: <b id="meds">3</b> أدوية | مفتاح: <b id="key">✗</b></div>
+    </div>
+
+    <div class="screen" id="screen">
+      <div id="msg">دخلت الغابة المحرّمة كصحفي وأُغلقت البوابة خلفك. اجمع الموارد نهاراً، اصنع الرمح والفأس، وراقب الليل.</div>
+      <div id="sub" style="color:var(--muted);font-size:13px;">الوحوش بعيدة الآن... لكن في الليل ستسمع همسات وأصواتاً مرعبة.</div>
+    </div>
+
+    <div class="combat-box" id="combatBox">
+      <div class="alert">مواجهة ليلية! 3 من آكلي لحوم البشر خرجوا لك — اضرب بفأسك بسرعة!</div>
+      <div id="combatInfo" style="margin:6px 0;font-size:13px;">الوحوش المتبقية: 3 | الوقت: 6s</div>
+      <button onclick="swingAxe()" style="width:100%;background:#8e1b1b;border-color:#ff5252;font-weight:700;">
+        ضربة فأس (اضغط بسرعة!)
+      </button>
+    </div>
+
+    <div class="meter-wrap">
+      <span>مؤشر الضجيج (الميكروفون)</span>
+      <div class="meter"><div id="noiseBar"></div></div>
+    </div>
+
+    <div class="btns">
+      <button onclick="gatherDay()">جمع موارد (نهار)</button>
+      <button onclick="nightChopWood()">جلب حطب ليلاً (خطر 3 وحوش)</button>
+      <button onclick="craftSpear()">صنع رمح (1 خشب + 1 حجر)</button>
+      <button onclick="craftAxe()">صنع فأس (2 خشب + 1 حجر + 1 حبل)</button>
+      <button onclick="goZone('house')">دخول البيت</button>
+      <button class="btn-hide" onclick="toggleHide()">اختبئ تحت السرير</button>
+      <button class="btn-med" onclick="takeMedicine()">دواء الثلاجة (+30 HP)</button>
+      <button class="btn-lake" onclick="goZone('lake')">البحيرة (حد 20s)</button>
+      <button class="btn-mic" onclick="enableMic()">تفعيل الميكروفون</button>
+      <button onclick="escapeGate()">فتح البوابة بالمفتاح</button>
+    </div>
+
+    <div class="manual">
+      <b>كتاب النجاة:</b> في الليل توجد همسات وأصوات بعيدة. عند <b>دق الباب (5 ثوانٍ)</b> اختبئ تحت السرير ولا تصدر صوتاً في الميكروفون. الخروج لجلب الحطب ليلاً يستدعي <b>3 وحوش</b> وتحتاج <b>فأساً</b> لقتلهم بمجهودك. <b>الثلاجة</b> فيها 3 أدوية فقط. <b>البحيرة</b> تحميك لكن أكثر من <b>20 ثانية</b> يجمّدك.
+    </div>
+  </div>
+
+<script>
+let state = {
+  day:1, phase:'day', timer:25, hp:100, zone:'forest', hidden:false,
+  wood:1, stone:1, rope:1, hasSpear:false, hasAxe:false, meds:3, hasKey:false,
+  knockActive:false, knockLeft:0, lakeTime:0, micOn:false, alive:true,
+  dayGathers:0, noiseThreshold:0.16,
+  combatActive:false, enemiesLeft:0, combatTimer:0
+};
+
+let audioCtx, analyser, dataArray, noiseRaf, ambientTimer;
+const el = id => document.getElementById(id);
+
+function playSynth(type){
+  try {
+    const ctx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+
+    if(type === 'knock'){
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(110, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.18);
+      gain.gain.setValueAtTime(0.35, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.start(now); osc.stop(now + 0.24);
+    } else if(type === 'whisper'){
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(420 + Math.random()*260, now);
+      osc.frequency.exponentialRampToValueAtTime(190, now + 0.7);
+      gain.gain.setValueAtTime(0.04, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
+      osc.start(now); osc.stop(now + 0.8);
+    } else if(type === 'hit'){
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(55, now + 0.14);
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.start(now); osc.stop(now + 0.18);
+    }
+  } catch(_) {}
+}
+
+function updateHUD(){
+  el('day').textContent = state.day;
+  el('phase').textContent = state.phase === 'day' ? 'نهار' : 'ليل';
+  el('timer').textContent = Math.max(0, Math.ceil(state.timer));
+  el('hp').textContent = state.hp;
+  const zMap = {forest:'الغابة', house:'البيت', lake:'البحيرة'};
+  el('zone').textContent = zMap[state.zone] + (state.hidden ? ' (تحت السرير)' : '');
+  el('wood').textContent = state.wood;
+  el('stone').textContent = state.stone;
+  el('rope').textContent = state.rope;
+  const w = [];
+  if(state.hasSpear) w.push('رمح');
+  if(state.hasAxe) w.push('فأس');
+  el('weapons').textContent = w.length ? w.join(' + ') : 'لا يوجد';
+  el('meds').textContent = state.meds;
+  el('key').textContent = state.hasKey ? '✓ ذهبي' : '✗';
+  el('box').classList.toggle('cold', state.zone === 'lake');
+}
+
+function gameOver(reason){
+  state.alive = false;
+  state.combatActive = false;
+  el('combatBox').style.display = 'none';
+  el('box').classList.remove('shake','cold');
+  cancelAnimationFrame(noiseRaf);
+  el('screen').innerHTML =
+    `<div class="alert">انتهت اللعبة: ${reason}</div>` +
+    `<button onclick="location.reload()">إعادة المحاولة</button>`;
+}
+
+function gatherDay(){
+  if(!state.alive || state.combatActive) return;
+  if(state.phase !== 'day'){ el('msg').textContent = 'في الليل استخدم "جلب حطب ليلاً" أو ابقَ آمناً.'; return; }
+  state.zone = 'forest'; state.hidden = false;
+  state.wood += 1 + (Math.random() > 0.5 ? 1 : 0);
+  state.stone += 1;
+  state.rope += Math.random() > 0.5 ? 1 : 0;
+  state.dayGathers++;
+  if(state.day >= 3 && state.dayGathers >= 2 && !state.hasKey){
+    state.hasKey = true;
+    el('msg').innerHTML = '<span class="gold">عثرت على المفتاح الذهبي وسط الغابة!</span>';
+  } else {
+    el('msg').textContent = 'جمعت موارد من الغابة في النهار.';
+  }
+  updateHUD();
+}
+
+function craftSpear(){
+  if(!state.alive || state.combatActive) return;
+  if(state.wood >= 1 && state.stone >= 1){
+    state.wood--; state.stone--; state.hasSpear = true;
+    el('msg').innerHTML = '<span class="ok">صنعت رمحاً خشبياً.</span>';
+  } else { el('msg').textContent = 'تحتاج إلى 1 خشب و1 حجر لصنع الرمح.'; }
+  updateHUD();
+}
+
+function craftAxe(){
+  if(!state.alive || state.combatActive) return;
+  if(state.wood >= 2 && state.stone >= 1 && state.rope >= 1){
+    state.wood -= 2; state.stone--; state.rope--; state.hasAxe = true;
+    el('msg').innerHTML = '<span class="ok">صنعت فأساً بدائية للقتال وقطع الحطب!</span>';
+  } else { el('msg').textContent = 'تحتاج إلى 2 خشب + 1 حجر + 1 حبل لصنع الفأس.'; }
+  updateHUD();
+}
+
+function goZone(z){
+  if(!state.alive || state.combatActive) return;
+  state.hidden = false;
+  state.zone = z;
+  if(z !== 'lake') state.lakeTime = 0;
+  el('msg').textContent =
+    z === 'lake' ? 'دخلت البحيرة. الوحوش لا تلحقك هنا، لكن احذر التجمّد بعد 20 ثانية!' :
+    z === 'house' ? 'أنت داخل البيت. هنا السرير والثلاجة.' : 'أنت في الغابة.';
+  updateHUD();
+}
+
+function toggleHide(){
+  if(!state.alive || state.combatActive) return;
+  if(state.zone !== 'house'){ el('msg').textContent = 'الاختباء تحت السرير داخل البيت فقط.'; return; }
+  state.hidden = !state.hidden;
+  el('msg').textContent = state.hidden ? 'اختبأت تحت السرير. التزم الصمت!' : 'خرجت من تحت السرير.';
+  updateHUD();
+}
+
+function takeMedicine(){
+  if(!state.alive || state.combatActive) return;
+  if(state.zone !== 'house'){ el('msg').textContent = 'الثلاجة موجودة داخل البيت فقط.'; return; }
+  if(state.meds <= 0){ el('msg').textContent = 'الثلاجة فارغة من الأدوية!'; return; }
+  if(state.hp >= 100){ el('msg').textContent = 'صحتك مكتملة بالفعل (100).'; return; }
+  state.meds--;
+  state.hp = Math.min(100, state.hp + 30);
+  el('msg').innerHTML = `<span class="ok">أخذت دواءً من الثلاجة (+30 HP). المتبقي: ${state.meds}</span>`;
+  updateHUD();
+}
+
+function nightChopWood(){
+  if(!state.alive || state.combatActive) return;
+  if(state.phase !== 'night'){ el('msg').textContent = 'هذا الخيار مخصص لمخاطرة الليل.'; return; }
+  if(!state.hasAxe){
+    gameOver('خرجت لجلب الحطب ليلاً بدون فأس! مزّقك آكلو لحوم البشر.');
+    return;
+  }
+  state.zone = 'forest'; state.hidden = false;
+  state.combatActive = true;
+  state.enemiesLeft = 3;
+  state.combatTimer = 6;
+  el('combatBox').style.display = 'block';
+  el('combatInfo').textContent = `الوحوش المتبقية: ${state.enemiesLeft} | الوقت: ${state.combatTimer}s`;
+  el('msg').innerHTML = '<span class="warn">خرجت للحطب في الظلام... ظهر 3 من آكلي لحوم البشر!</span>';
+  updateHUD();
+}
+
+function swingAxe(){
+  if(!state.alive || !state.combatActive || !state.hasAxe) return;
+  playSynth('hit');
+  state.enemiesLeft--;
+  if(Math.random() < 0.35){
+    state.hp -= 12;
+    if(state.hp <= 0){ gameOver('سقطت متأثراً بجراحك أثناء قتال الوحوش الثلاثة.'); return; }
+  }
+  if(state.enemiesLeft <= 0){
+    state.combatActive = false;
+    el('combatBox').style.display = 'none';
+    const gained = 5 + Math.floor(Math.random()*4);
+    state.wood += gained;
+    if(state.day >= 2 && Math.random() < 0.45) state.hasKey = true;
+    el('msg').innerHTML = `<span class="ok">قتلت الوحوش الثلاثة بفأسك! حصلت على ${gained} حطب.</span>`;
+  } else {
+    el('combatInfo').textContent = `الوحوش المتبقية: ${state.enemiesLeft} | الوقت: ${state.combatTimer}s`;
+  }
+  updateHUD();
+}
+
+function escapeGate(){
+  if(!state.alive) return;
+  if(state.hasKey){
+    state.alive = false;
+    cancelAnimationFrame(noiseRaf);
+    el('screen').innerHTML = `<div class="gold">نجوت! فتحت البوابة بالمفتاح الذهبي في اليوم ${state.day}.</div><button onclick="location.reload()">لعب مرة أخرى</button>`;
+  } else {
+    el('msg').textContent = 'البوابة مغلقة! اجمع المفتاح الذهبي من الغابة أو بعد القتال الليلي.';
+  }
+}
+
+async function enableMic(){
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    src.connect(analyser);
+    dataArray = new Uint8Array(analyser.frequencyBinCount);
+    state.micOn = true;
+    el('msg').innerHTML = '<span class="ok">تم تفعيل الميكروفون. الصمت واجب عند الاختباء ليلاً!</span>';
+    monitorNoise();
+  } catch(e){
+    el('msg').textContent = 'تعذر تشغيل الميكروفون (تأكد من فتح رابط HTTPS).';
+  }
+}
+
+function monitorNoise(){
+  if(!state.alive || !state.micOn || !analyser) return;
+  analyser.getByteTimeDomainData(dataArray);
+  let sum = 0;
+  for(let i=0;i<dataArray.length;i++){ const v=(dataArray[i]-128)/128; sum+=v*v; }
+  const level = Math.sqrt(sum/dataArray.length);
+  el('noiseBar').style.width = Math.min(100, level*320) + '%';
+  if(state.phase==='night' && state.zone==='house' && state.hidden && level > state.noiseThreshold){
+    gameOver('الميكروفون التقط صوتك وأنت تحت السرير!');
+    return;
+  }
+  noiseRaf = requestAnimationFrame(monitorNoise);
+}
+
+setInterval(()=>{
+  if(!state.alive) return;
+
+  if(state.combatActive){
+    state.combatTimer--;
+    el('combatInfo').textContent = `الوحوش المتبقية: ${state.enemiesLeft} | الوقت: ${Math.max(0,state.combatTimer)}s`;
+    if(state.combatTimer <= 0){
+      gameOver('لم تتمكن من إنهاء الوحوش الثلاثة في الوقت المحدد.');
+    }
+    updateHUD();
+    return;
+  }
+
+  state.timer--;
+
+  if(state.zone === 'lake'){
+    state.lakeTime++;
+    el('sub').innerHTML = `<span class="ice">البحيرة: ${state.lakeTime}s / 20s</span>`;
+    if(state.lakeTime > 20){ gameOver('تجمّدت داخل البحيرة بعد تجاوز 20 ثانية.'); return; }
+  } else {
+    el('sub').textContent = state.phase === 'night'
+      ? 'همسات وأصوات آكلي لحوم البشر تتردد من بعيد...'
+      : 'الوحوش بعيدة في النهار.';
+  }
+
+  if(state.phase === 'night'){
+    if(Math.random() < 0.4) playSynth('whisper');
+
+    if(state.zone === 'forest'){
+      if(state.hasSpear){
+        state.hasSpear = false;
+        el('msg').textContent = 'صددت مخلوقاً بالرمح لكنه انكسر! اهرب للبيت أو البحيرة.';
+      } else {
+        gameOver('المخلوقات أمسكت بك في الغابة ليلاً.');
+        return;
+      }
+    }
+
+    if(!state.knockActive && Math.random() < 0.25){
+      state.knockActive = true; state.knockLeft = 5;
+      playSynth('knock');
+      el('box').classList.add('shake');
+      el('msg').innerHTML = '<span class="alert">دقّ قوي على الباب! اختبئ تحت السرير خلال 5 ثوانٍ!</span>';
+    }
+
+    if(state.knockActive){
+      state.knockLeft--;
+      if(state.knockLeft <= 0){
+        state.knockActive = false;
+        el('box').classList.remove('shake');
+        if(state.zone === 'house' && state.hidden){
+          el('msg').innerHTML = '<span class="ok">مرّت الـ 5 ثوانٍ وغادر المخلوق.</span>';
+        } else if(state.zone === 'lake'){
+          el('msg').textContent = 'توقف المخلوق عند حافة البحيرة ولم يلحق بك.';
+        } else {
+          gameOver('لم تختبئ تحت السرير خلال 5 ثوانٍ.');
+          return;
+        }
+      }
+    }
+  }
+
+  if(state.timer <= 0){
+    if(state.phase === 'day'){
+      state.phase = 'night'; state.timer = 25; state.dayGathers = 0;
+      el('msg').textContent = 'حلّ الليل... استمع للهمسات وانتبه لدق الباب.';
+    } else {
+      el('box').classList.remove('shake'); state.knockActive = false;
+      if(state.day >= 6){
+        el('msg').innerHTML = '<span class="gold">صمدت 6 ليالٍ! افتح البوابة بالمفتاح الذهبي.</span>';
+      } else {
+        state.day++; state.phase = 'day'; state.timer = 25; state.hidden = false;
+        el('msg').textContent = `بدأ اليوم ${state.day}. اجمع الموارد واستعد.`;
+      }
+    }
+  }
+  updateHUD();
+}, 1000);
+
+updateHUD();
+</script>
+</body>
+</html>
